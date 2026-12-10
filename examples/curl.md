@@ -77,8 +77,10 @@ Content-Type: application/json
 }
 ```
 
-Note the two facilitators behind those rails: `x402.org` settles the Base Sepolia entry,
-PayAI settles the Solana one. They are not interchangeable.
+Note the two facilitators behind those rails: `x402.org` for the Base Sepolia entry, PayAI for
+the Solana one. `x402.org` lists only test networks (`base-sepolia`, `solana-devnet`), so it
+cannot settle the default mainnet `solana` rail; PayAI lists `base`, `solana` and their test
+networks.
 
 ## 2. Build the payment
 

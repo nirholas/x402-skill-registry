@@ -35,8 +35,11 @@ sign.**
 | evm | `base-sepolia` | USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | `https://x402.org/facilitator` |
 | solana | `solana` | USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | `https://facilitator.payai.network` |
 
-Facilitators are per rail, not per service: the reference `x402.org` facilitator settles Base
-Sepolia only. Override with `FACILITATOR_URL` and `SOLANA_FACILITATOR_URL`.
+Each rail has its own facilitator setting. The reference `x402.org` facilitator lists only test
+networks (`base-sepolia`, `solana-devnet`), so the Solana rail defaults to PayAI, which also
+lists `base` and `solana`. Override with `FACILITATOR_URL` and `SOLANA_FACILITATOR_URL`. The
+default Solana `feePayer` is PayAI's devnet account; for mainnet `solana` set `SOLANA_FEE_PAYER`
+to the mainnet account in PayAI's `/supported` response.
 
 ```json
 {

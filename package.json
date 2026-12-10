@@ -1,7 +1,7 @@
 {
   "name": "x402-skill-registry",
   "version": "0.1.0",
-  "description": "Searchable registry of x402-paid agent skills — register with a signed listing, agents search per query",
+  "description": "Self-hosted registry of x402-paid agent skills: services register signed, dual-rail listings for $0.01 and agents search them for $0.001 in USDC on Base or Solana",
   "type": "module",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
@@ -22,7 +22,12 @@
     "registry",
     "agent-discovery",
     "skill-md",
-    "marketplace"
+    "marketplace",
+    "express",
+    "typescript",
+    "x402-payments",
+    "skill-registry",
+    "claude-code-plugin"
   ],
   "scripts": {
     "dev": "tsx src/server.ts",

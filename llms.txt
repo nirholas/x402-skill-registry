@@ -1,20 +1,23 @@
 # x402-skill-registry
 
-> Searchable registry of x402-paid agent skills: register with a signed listing, agents search per query. Every listing accepts USDC on both Base and Solana.
+> Self-hosted Express registry where services register signed, dual-rail listings for $0.01 USDC and agents search them for $0.001 USDC per query over x402. Base and Solana, no upstream API, no keys.
 
 x402-skill-registry is an open-source repository by nirholas, part of the three.ws ecosystem.
 
 ## Docs
 
 - [README](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md): install, usage and reference
-- [What you get](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#what-you-get)
+- [What it does](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#what-it-does)
+- [Quick start](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#quick-start)
 - [The one rule](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#the-one-rule)
-- [Why the index is free and search is not](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#why-the-index-is-free-and-search-is-not)
-- [Why x402 for this](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#why-x402-for-this)
-- [Quickstart](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#quickstart)
-- [Human checkout demo](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#human-checkout-demo)
-- [How x402 works here](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#how-x402-works-here)
-- [Dual-rail payment: Base or Solana](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#dual-rail-payment-base-or-solana)
+- [Payment rails](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#payment-rails)
+- [Signed listings](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#signed-listings)
+- [Storage and upstreams](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#storage-and-upstreams)
+- [Configuration](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#configuration)
+- [For AI agents](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#for-ai-agents)
+- [FAQ](https://github.com/nirholas/x402-skill-registry/blob/HEAD/README.md#faq)
+- [skill.md](https://github.com/nirholas/x402-skill-registry/blob/HEAD/skill.md): the agent-facing contract
+- [API reference](https://github.com/nirholas/x402-skill-registry/blob/HEAD/docs/api.md): every listing field
 - [AGENTS.md](https://github.com/nirholas/x402-skill-registry/blob/HEAD/AGENTS.md): guidance for coding agents
 - [Full text for LLMs](https://github.com/nirholas/x402-skill-registry/blob/HEAD/llms-full.txt): the README inlined
 

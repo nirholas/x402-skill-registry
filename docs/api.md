@@ -36,7 +36,7 @@ returns the purchased artifact in the 200 body.
 | `network` | string | yes | `base`, `base-sepolia`, `solana`, `solana-devnet`. Anything else is `422 UNSUPPORTED_NETWORK` |
 | `payTo` | string | yes | `0x` + 40 hex on EVM networks; base58 (32–44 chars) on Solana networks |
 | `asset` | string | no | Defaults to `USDC` |
-| `facilitator` | string | no | The facilitator that settles **this** rail — they are chain-specific |
+| `facilitator` | string | no | The facilitator that settles **this** rail. Use one whose `/supported` response lists the rail's network |
 | `feePayer` | string | no | Solana only: the sponsor account paying the network fee |
 
 `rail` (`evm` / `solana`) is derived from `network`; you may send it, it will be overwritten.

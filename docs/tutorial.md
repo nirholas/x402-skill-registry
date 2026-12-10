@@ -12,7 +12,7 @@ cd x402-skill-registry
 npm install
 ```
 
-Node 18 or newer. Runtime dependencies: `express`, `x402`, `dotenv`. The index is a JSON file.
+Node 22.20 or later, or Node 24 (the range `SECURITY.md` documents; Node 18 and 20 are end of life). Runtime dependencies: `express`, `x402`, `dotenv`. The index is a JSON file.
 
 The optional dependencies (`@three-ws/x402-payment-modal`, `@solana/web3.js`,
 `@solana/spl-token`) power the browser demo's Phantom path. If they fail to install, the
@@ -288,11 +288,12 @@ and everything else — including agent-side Solana payments — keeps working.
 ```bash
 # EVM rail → Base mainnet
 NETWORK=base
-FACILITATOR_URL=https://your-mainnet-facilitator.example
+FACILITATOR_URL=https://facilitator.payai.network   # lists base; x402.org lists only base-sepolia
 
 # Solana rail → already mainnet by default
 SOLANA_NETWORK=mainnet-beta
 SOLANA_FACILITATOR_URL=https://facilitator.payai.network
+SOLANA_FEE_PAYER=<feePayer for network "solana" from the facilitator's /supported>
 SOLANA_RPC_URL=https://your-rpc-provider.example
 
 # your own addresses, or you are donating to the suite
@@ -307,9 +308,14 @@ SIGNING_SECRET=<32+ random bytes>
 DATA_DIR=/var/lib/x402-registry     # on a volume you back up
 ```
 
-Facilitators are **per rail**: `https://x402.org/facilitator` settles Base Sepolia only, which
-is why `SOLANA_FACILITATOR_URL` exists and defaults to PayAI's. Pointing both rails at one
-facilitator will silently fail to settle one of them.
+The two rails have separate facilitator settings. `https://x402.org/facilitator` lists only test
+networks (`base-sepolia`, `solana-devnet`), which is why `SOLANA_FACILITATOR_URL` exists and
+defaults to PayAI's. A facilitator can serve both rails only if its `/supported` response lists
+both networks: PayAI's lists `base` and `solana`, `x402.org`'s lists neither.
+
+`SOLANA_FEE_PAYER` defaults to PayAI's **devnet** account, which does not match PayAI's mainnet
+`solana` entry. For mainnet Solana set it to the `feePayer` in
+`https://facilitator.payai.network/supported` for network `solana`.
 
 Back up `DATA_DIR`. It is the entire registry.
 
