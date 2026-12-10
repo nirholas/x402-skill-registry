@@ -134,28 +134,36 @@ The listing format is the machine-readable sibling of [skill.md](https://github.
 
 ## FAQ
 
-**What is x402-skill-registry?**
+### What is x402-skill-registry?
+
 A small Express server that stores signed, dual-rail listings of paid x402 services and sells ranked search over them, so an agent can find a paid API and call it in two round trips.
 
-**Does it need an API key or an upstream service?**
+### Does it need an API key or an upstream service?
+
 No. It is self-contained. The only external calls are to the x402 facilitators that verify and settle payments.
 
-**Why does registering cost $0.01?**
+### Why does registering cost $0.01?
+
 A cent of real money at registration is nothing to a service that means it and enough friction that bulk junk is not free. There are no accounts, approval queues or keys.
 
-**Why is `/skills.json` free but `/search` paid?**
+### Why is `/skills.json` free but `/search` paid?
+
 A directory nobody can read is not a directory. The charge is for ranking and filtering (the query, the score, the rail filter, the price ceiling), which is the work an agent wants done.
 
-**Which rails and networks does it support?**
+### Which rails and networks does it support?
+
 USDC over x402 v1 (`exact` scheme) on Base (`base`, `base-sepolia`) and Solana (`solana`, `solana-devnet`). Listings may only name those four networks.
 
-**Will a default install settle a real payment?**
+### Will a default install settle a real payment?
+
 The EVM rail will settle on Base Sepolia through x402.org. The Solana rail defaults to mainnet with a devnet fee payer, so set `SOLANA_NETWORK=devnet` for a test setup, or set `SOLANA_FEE_PAYER` to the mainnet value for production.
 
-**Can I update or delete a listing?**
+### Can I update or delete a listing?
+
 Not yet. Listings expire after `ttlDays` (default 365, maximum 3650), and a live name cannot be re-registered until then.
 
-**Is a signed listing a guarantee the service works?**
+### Is a signed listing a guarantee the service works?
+
 No. The signature proves this registry recorded it. Read the linked `skill.md` before paying the service.
 
 ## Docs
