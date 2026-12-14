@@ -42,7 +42,7 @@
   },
   "optionalDependencies": {
     "@three-ws/x402-payment-modal": "^1.2.1",
-    "@solana/web3.js": "^1.98.0",
+    "@solana/web3.js": "^3.2.1",
     "@solana/spl-token": "^0.4.9"
   },
   "devDependencies": {
