@@ -44,6 +44,14 @@ export function putListing(record: StoredListing): void {
   save(index);
 }
 
+/** Remove a listing (used to undo a registration whose payment did not settle). */
+export function deleteListing(id: string): void {
+  const index = load();
+  if (!(id in index)) return;
+  delete index[id];
+  save(index);
+}
+
 export function getListing(id: string): StoredListing | null {
   return load()[id] ?? null;
 }

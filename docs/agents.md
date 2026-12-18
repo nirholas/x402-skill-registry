@@ -26,12 +26,12 @@ the listing schema, payment, the dual-rail rule, the error table. Its format is 
 
 ```jsonc
 {
-  "x402Version": 1,
+  "x402Version": 2,
   "name": "x402-skill-registry",
   "policy": "Listings must carry both an EVM and a Solana rail. Single-rail registrations are rejected with 422 NOT_DUAL_RAIL.",
   "rails": [
-    { "rail": "evm",    "network": "base-sepolia", "payTo": "0x40252CF…2402", "facilitator": "https://x402.org/facilitator" },
-    { "rail": "solana", "network": "solana",       "payTo": "WwwuGbqH…T3WwW", "facilitator": "https://facilitator.payai.network" }
+    { "rail": "evm",    "network": "eip155:84532", "payTo": "0x40252CF…2402", "label": "Base Sepolia" },
+    { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "payTo": "WwwuGbqH…T3WwW", "label": "Solana Devnet" }
   ],
   "resources": [
     { "resource": "POST /register", "price": "$0.01",  "inputSchema": {…}, "outputSchema": {…} },
@@ -41,66 +41,75 @@ the listing schema, payment, the dual-rail rule, the error table. Its format is 
 }
 ```
 
+The server fills in the rails, the facilitator and each resource's `accepts` from its live
+configuration, so the networks are the ones it really takes (Base Sepolia and Solana Devnet
+by default).
+
 ## 2. Pay
 
 Every paid route answers an unpaid request with 402 and a **dual-rail** `accepts` array:
 USDC on Base, USDC on Solana, same price, same artifact.
 
+The challenge comes in the `PAYMENT-REQUIRED` header (base64) and as the JSON body. Any
+x402 v2 client handles it: it signs for the rail it has a key for and retries with
+`PAYMENT-SIGNATURE`.
+
 **EVM rail:**
 
 ```ts
-import { wrapFetchWithPayment } from "x402-fetch";
-const pay = wrapFetchWithPayment(fetch, wallet);       // viem wallet client
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(privateKeyToAccount(key)));
+const pay = wrapFetchWithPayment(fetch, client);
 
 const { results } = await (await pay(`${REGISTRY}/search?q=domain&rail=evm`)).json();
 ```
 
-**Solana rail:**
+**Solana rail** — register the SVM scheme on the same client; it builds and signs the SPL
+transfer:
 
 ```ts
-import { prepareSolanaCheckout, encodeX402Payment } from "@three-ws/x402-payment-modal/server";
+import { ExactSvmScheme } from "@x402/svm/exact/client";
 
-const accept = challenge.accepts.find((a) => a.network.startsWith("solana"));
-const { tx_base64 } = await prepareSolanaCheckout({ accept, buyer: pubkey });
-const { x_payment } = encodeX402Payment({
-  accept,
-  signedTxBase64: await wallet.signTransaction(tx_base64),
-  resourceUrl: url,
-});
-await fetch(url, { headers: { "X-PAYMENT": x_payment } });
+client.register("solana:*", new ExactSvmScheme(solanaSigner)); // a @solana/kit signer
 ```
 
-Those helpers only *build and encode* the payment client-side; verification and settlement
-run server-side through the rail's facilitator. `accept.extra.feePayer` sponsors the SOL
-network fee, so an agent holding only USDC can pay.
+Verification and settlement happen server-side through the x402 facilitator, on both rails.
+`accept.extra.feePayer` is the facilitator's account that pays the SOL network fee, so an
+agent holding only USDC can pay.
 
 ### Reading the contract before you pay
 
-Every entry in `accepts` carries an `outputSchema` with two halves, so an agent can judge
-whether a call is worth its price and then make it correctly — without fetching the OpenAPI
-document first:
+The 402 carries the route's contract in the Bazaar discovery extension
+(`extensions.bazaar`), so an agent can judge whether a call is worth its price and then make
+it correctly — without fetching the OpenAPI document first:
 
-- **`outputSchema.input`** — `{ type: "http", method, queryParams?, pathParams?, bodyType?,
-  bodyFields? }`. Each value is the JSON Schema for that query parameter, path segment or
-  request-body field.
-- **`outputSchema.output`** — the JSON Schema of the 200 body you receive once payment
-  settles.
+- **`info.input`** — how to call the route (`type: "http"`, `method`, example query
+  parameters or JSON body); `schema.properties.input` holds the JSON Schema for each query
+  parameter or body field.
+- **`info.output`** — an example of the 200 body you receive once payment settles;
+  `schema.properties.output` holds its JSON Schema.
 
 Both halves are generated from `openapi.json`, so the runtime challenge and the published
-spec cannot drift apart. Both rails advertise the identical contract: which wallet you pay
-with never changes what the endpoint takes or returns.
+spec cannot drift apart. The contract is the same whichever rail you pay on: your wallet
+never changes what the endpoint takes or returns.
 
 You can probe a paid route safely: the paywall answers before any validation or existence
 check, so an unpaid request with a synthetic id or an empty body still returns the full
 challenge rather than a 404 or a 400. Read the price and the contract first, decide, then pay.
+A paid request is not charged for a failure either: the payment is verified, the route runs,
+and it settles only if the route answered below 400, so a 400 search or a 409/422
+registration costs nothing.
 
 ### Protocol version
 
-This service speaks **x402 v1** (`x402Version: 1`) — the version every client shipped in this
-repo, and in the examples above, is written against. v2 relocates the invocation contract to
-`extensions.bazaar.schema` and identifies networks with CAIP-2 ids; agentcash prefers it, and
-moving is a planned upgrade once the clients here can speak both. Until then, read `accepts[]`
-and ignore `extensions`.
+This service speaks **x402 v2** (`x402Version: 2`): the challenge is in the `PAYMENT-REQUIRED`
+header, the payment goes in `PAYMENT-SIGNATURE`, the receipt comes back in
+`PAYMENT-RESPONSE`, and networks are CAIP-2 ids (`eip155:84532`,
+`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`). A v1 client that sends `X-PAYMENT` gets a 402
+telling it to upgrade.
 
 ## 3. The workflow this exists for
 
@@ -123,7 +132,7 @@ The 200 body **is** the purchase:
 - `GET /search` → ranked results, each with `skillMdUrl`, `resources` (route + price),
   `rails`, `cheapestPaidRoute`, `score` and `matched`
 
-Plus `X-PAYMENT-RESPONSE`, a base64 receipt naming the rail, network and transaction.
+Plus `PAYMENT-RESPONSE`, a base64 receipt naming the rail, network and transaction.
 
 ### Rules worth encoding in your agent
 
@@ -140,8 +149,9 @@ Plus `X-PAYMENT-RESPONSE`, a base64 receipt naming the rail, network and transac
   enforce the rule.
 - **`cheapestPaidRoute` is the budget signal.** It is the lowest non-free price in the
   listing, so a match at $0.001 may still have a $5 route you did not want.
-- **Registration validates, and charges either way.** A `422 NOT_DUAL_RAIL` still consumed
-  the $0.01. Check both rails are present before posting.
+- **Registration validates, and charges only on success.** A `422 NOT_DUAL_RAIL` or
+  `409 NAME_TAKEN` settles nothing, but it is a wasted round trip. Check both rails are
+  present and the name is free in `/skills.json` before posting.
 - **Listings expire.** Past `expiresAt` they vanish from search and the index. A cached
   result can be stale; re-check before acting on an old one.
 
@@ -159,8 +169,8 @@ const res = await pay(`${REGISTRY}/register`, {
     categories: ["weather", "data"],
     resources: [{ resource: "GET /forecast", price: "$0.001", description: "…" }],
     rails: [
-      { rail: "evm",    network: "base",   payTo: "0x…", facilitator: "https://x402.org/facilitator" },
-      { rail: "solana", network: "solana", payTo: "…",   facilitator: "https://facilitator.payai.network" },
+      { rail: "evm",    network: "eip155:8453", payTo: "0x…" },                              // Base
+      { rail: "solana", network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", payTo: "…" }, // Solana
     ],
   }),
 });
@@ -176,8 +186,7 @@ Before registering, validate your `skill.md`:
 npx x402-skill-md validate skill.md --strict
 ```
 
-Its rules SM005 and SM006 catch a missing rail for free, which is cheaper than finding out
-here.
+Its rules SM005 and SM006 catch a missing rail for free, before you sign a payment.
 
 ## 6. MCP integration
 

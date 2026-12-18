@@ -107,10 +107,11 @@ footer a{text-decoration:none}
 <section class="wrap">
   <h2>What just happened</h2>
   <p>The button made a plain <code>GET /search</code>. The server answered <b>402 Payment Required</b>
-  with an <code>accepts</code> array holding two payment requirements — USDC on Base and USDC on
-  Solana. The modal rendered that as a wallet choice, you signed one, and the request was replayed
-  with an <code>X-PAYMENT</code> header. The 200 carried the results and an
-  <code>X-PAYMENT-RESPONSE</code> receipt.</p>
+  with an x402 v2 challenge (the <code>PAYMENT-REQUIRED</code> header) whose <code>accepts</code>
+  array holds two payment requirements — USDC on Base and USDC on Solana. The modal rendered that
+  as a wallet choice, you signed one, and the request was replayed with the signed payment. The
+  server verified it, ran the search, and settled only because the search succeeded; the 200
+  carried the results and a <code>PAYMENT-RESPONSE</code> receipt.</p>
   <p>No account was created. No key was issued. The same flow works for an agent, which is the
   point — see <a href="https://github.com/nirholas/x402-skill-registry/blob/main/skill.md">skill.md</a>.</p>
   <p class="note">The checkout modal is <a href="https://www.npmjs.com/package/@three-ws/x402-payment-modal"><code>@three-ws/x402-payment-modal</code></a>,
@@ -127,8 +128,8 @@ footer a{text-decoration:none}
   names.</p>
   <pre>curl -s localhost:4030/skills.json | jq '.listings[].listing.rails[] | {rail, network}'
 
-{ "rail": "evm",    "network": "base-sepolia" }
-{ "rail": "solana", "network": "solana" }</pre>
+{ "rail": "evm",    "network": "eip155:84532" }
+{ "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1" }</pre>
 </section>
 
 <footer class="wrap">

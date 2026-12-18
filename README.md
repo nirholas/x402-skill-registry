@@ -40,7 +40,8 @@ Search costs money, so an unpaid call gets the dual-rail challenge:
 ```bash
 curl -i -s 'localhost:4030/search?q=domain'
 # HTTP/1.1 402 Payment Required
-# { "x402Version": 1, "accepts": [ {...base-sepolia...}, {...solana...} ] }
+# PAYMENT-REQUIRED: eyJ4NDAyVmVyc2lvbiI6Miwi…   (base64 of the body below)
+# { "x402Version": 2, "resource": {...}, "accepts": [ {...eip155:84532...}, {...solana:EtWT...} ], "extensions": { "bazaar": {...} } }
 ```
 
 To pay, run the bundled client with a funded key (see [Payment rails](#payment-rails) for what the defaults can and cannot settle), or open <http://localhost:4030/index.html> and pay with a browser wallet:
@@ -57,34 +58,36 @@ A listing must carry both an EVM rail and a Solana rail. `POST /register` return
 
 ```bash
 curl -s localhost:4030/skills.json | jq '.listings[].listing.rails[] | {rail, network}'
-# { "rail": "evm",    "network": "base-sepolia" }
-# { "rail": "solana", "network": "solana" }
+# { "rail": "evm",    "network": "eip155:84532" }
+# { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1" }
 ```
 
 ## Payment rails
 
 | | EVM rail | Solana rail |
 |---|---|---|
-| network | `base-sepolia` (default), `base` with `NETWORK=base` | `solana` (default, mainnet), `solana-devnet` with `SOLANA_NETWORK=devnet` |
-| asset | USDC on the chosen network | USDC mint `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` on mainnet |
+| network | Base Sepolia `eip155:84532` (default), Base `eip155:8453` with `NETWORK=base` | Solana Devnet `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (default), Solana `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` with `NETWORK=base` |
+| asset | USDC on the chosen network | USDC on the chosen network (Devnet mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) |
 | default `payTo` | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
-| default facilitator | `https://x402.org/facilitator` | `https://facilitator.payai.network` |
+| default facilitator | `https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet | the same one |
+
+The service speaks x402 v2: the challenge goes out in the `PAYMENT-REQUIRED` header (and as the body) with CAIP-2 network ids and the route's input and output schemas in `extensions.bazaar`; the buyer pays in `PAYMENT-SIGNATURE`; the facilitator's settlement comes back in `PAYMENT-RESPONSE`. A v1 `X-PAYMENT` payload gets a 402 asking for an upgrade. (The browser demo's modal, `@three-ws/x402-payment-modal` 1.2.x, sends a v2 payload under the `X-PAYMENT` name; the server accepts that one case.)
 
 Read these defaults before you point real money at the server:
 
-- **The defaults mix a testnet rail with a mainnet rail.** The EVM rail defaults to Base Sepolia, the Solana rail to mainnet. For an all-testnet setup set `SOLANA_NETWORK=devnet`.
-- **Facilitators.** As of 2026-12-10, `https://x402.org/facilitator/supported` lists only test networks (v1 `base-sepolia` and `solana-devnet`). `https://facilitator.payai.network/supported` lists v1 `exact` for `base`, `base-sepolia`, `solana` and `solana-devnet`, among other chains. One facilitator can serve both rails only if its `/supported` response lists both networks; set `FACILITATOR_URL` and `SOLANA_FACILITATOR_URL` independently.
-- **The default Solana `feePayer` is a devnet account.** `SOLANA_FEE_PAYER` defaults to `2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4`, which is the account PayAI publishes for `solana-devnet`. It is sent as `extra.feePayer` on the default mainnet `solana` rail. PayAI publishes `CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww` for `solana`, so for mainnet Solana set `SOLANA_FEE_PAYER` to that value (re-check the `/supported` response first). The code does not change the default, and this repository was not run against a live mainnet payment.
+- **Both rails default to test networks.** Solana follows `NETWORK` unless `SOLANA_NETWORK` is set: Solana Devnet next to Base Sepolia, Solana mainnet next to Base. An unmodified server takes test USDC only.
+- **One facilitator settles both rails.** `FACILITATOR_URL` defaults to `https://x402.org/facilitator` on testnets (it settles Base Sepolia and Solana Devnet only) and to `https://facilitator.payai.network` on mainnet (free, no key). At startup the server reads the facilitator's `/supported` list and leaves out of the 402 any rail it cannot settle.
+- **The Solana fee payer comes from the facilitator.** It is read from `/supported` and sent as `extra.feePayer`, so it always matches the facilitator that settles; buyers need USDC but no SOL.
 - **Default receive addresses are public.** `PAY_TO_ADDRESS` and `SOLANA_PAY_TO_ADDRESS` default to the x402 Suite's addresses. Set both to be paid yourself.
 - **The default `SIGNING_SECRET` is public.** Without it the server signs listings with a development secret that is in this repository and logs a warning at boot. Anyone can forge a listing that verifies against such a registry. Set a long random value in any real deployment.
 
-### Known defect: payment settles before the request is validated
+### When a payment is charged
 
-The `paywall` middleware in [src/payments.ts](src/payments.ts) verifies and settles the payment, then calls `next()`. The route handlers in [src/server.ts](src/server.ts) validate afterwards. A paid request that fails validation therefore returns a 4xx and keeps the money: `POST /register` answers `409 NAME_TAKEN`, `422 NOT_DUAL_RAIL` or `422 INVALID_LISTING` after settlement, and `GET /search` answers `400` for a bad `rail` or `maxPrice` after settlement. There is no refund path. Before paying, check that your name is free in `GET /skills.json` (free) and that your listing carries both rails, because every register attempt costs $0.01 whether or not it is accepted.
+The `paywall` middleware in [src/payments.ts](src/payments.ts) verifies the payment, lets the route handler in [src/server.ts](src/server.ts) run, and settles only if the handler answered below 400. A paid request that fails validation costs nothing: `POST /register` answering `409 NAME_TAKEN`, `422 NOT_DUAL_RAIL` or `422 INVALID_LISTING`, and `GET /search` answering `400` for a bad `rail` or `maxPrice`, settle nothing and carry no `PAYMENT-RESPONSE`. If the facilitator then fails to settle a successful `POST /register`, the stored listing is removed again and the buyer gets a `402` instead of the listing.
 
 Also, the `updateKey` returned by `/register` is stored as a hash and the 409 message says to "use its updateKey to replace it", but no route accepts it. There is no update or delete endpoint yet.
 
-This repository has no test suite, so these are documented rather than fixed.
+This repository has no test suite, so this is documented rather than fixed.
 
 ## Signed listings
 
@@ -110,21 +113,19 @@ There is no upstream API and no fixture mode. Listings are stored in `data/listi
 | `PORT` | `4030` | HTTP port |
 | `PAY_TO_ADDRESS` | suite EVM address | EVM USDC receive address |
 | `SOLANA_PAY_TO_ADDRESS` | suite Solana address | Solana USDC receive address |
-| `NETWORK` | `base-sepolia` | EVM network, `base` for mainnet |
-| `SOLANA_NETWORK` | mainnet (`solana`) | set to `devnet` for `solana-devnet` |
-| `FACILITATOR_URL` | `https://x402.org/facilitator` | EVM facilitator |
-| `SOLANA_FACILITATOR_URL` | `https://facilitator.payai.network` | Solana facilitator |
-| `SOLANA_FEE_PAYER` | PayAI devnet account | Solana fee sponsor in `extra.feePayer` |
+| `NETWORK` | `base-sepolia` | EVM network, `base` for mainnet (v1 name or CAIP-2 id) |
+| `SOLANA_NETWORK` | follows `NETWORK` (Devnet with `base-sepolia`) | `devnet` / `mainnet-beta` or a CAIP-2 id |
+| `FACILITATOR_URL` | x402.org on testnets, PayAI on mainnet | facilitator for both rails |
 | `SIGNING_SECRET` | public development secret | HMAC key for listing signatures |
 | `DATA_DIR` | `data/` in the repo | where `listings.json` lives |
-| `PUBLIC_BASE_URL` | request origin | absolute URLs in 402 challenges |
+| `PUBLIC_BASE_URL` | request origin | absolute `resource.url` in 402 challenges |
 
 See [.env.example](.env.example) for the full list and comments.
 
 ## For AI agents
 
 - [skill.md](skill.md): the agent-facing contract (endpoints, prices, listing schema, payment, error table).
-- `GET /.well-known/x402`: machine-readable manifest with input and output schemas for both paid resources and both rails.
+- `GET /.well-known/x402`: machine-readable manifest with input and output schemas for both paid resources and the live rails.
 - `GET /skills.json`: the whole index, free. An agent can crawl it without spending anything and pay only for ranking.
 - [examples/mcp-tool.md](examples/mcp-tool.md): wraps `search_skills`, `browse_skills` (free) and `register_skill` as Model Context Protocol tools in your own server.
 - [examples/agent-client.ts](examples/agent-client.ts): the full flow of free browse, 402, register, search, and a deliberate single-rail rejection.
@@ -140,7 +141,7 @@ A small Express server that stores signed, dual-rail listings of paid x402 servi
 
 ### Does it need an API key or an upstream service?
 
-No. It is self-contained. The only external calls are to the x402 facilitators that verify and settle payments.
+No. It is self-contained. The only external calls are to the x402 facilitator that verifies and settles payments.
 
 ### Why does registering cost $0.01?
 
@@ -152,11 +153,11 @@ A directory nobody can read is not a directory. The charge is for ranking and fi
 
 ### Which rails and networks does it support?
 
-USDC over x402 v1 (`exact` scheme) on Base (`base`, `base-sepolia`) and Solana (`solana`, `solana-devnet`). Listings may only name those four networks.
+USDC over x402 v2 (`exact` scheme) on Base (`eip155:8453`, Base Sepolia `eip155:84532`) and Solana (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, Devnet `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`). Listings may only name those four networks; registration takes their CAIP-2 ids or the v1 names `base`, `base-sepolia`, `solana`, `solana-devnet`, and stores CAIP-2.
 
 ### Will a default install settle a real payment?
 
-The EVM rail will settle on Base Sepolia through x402.org. The Solana rail defaults to mainnet with a devnet fee payer, so set `SOLANA_NETWORK=devnet` for a test setup, or set `SOLANA_FEE_PAYER` to the mainnet value for production.
+Only test USDC. Both rails default to test networks (Base Sepolia and Solana Devnet), settled through x402.org. `NETWORK=base` moves both rails to mainnet, settled through PayAI, which is real money.
 
 ### Can I update or delete a listing?
 

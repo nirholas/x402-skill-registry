@@ -7,7 +7,7 @@ Claude can find a paid service it did not know about, read its `skill.md`, and u
 ## The server
 
 ```bash
-npm install @modelcontextprotocol/sdk x402-fetch viem zod
+npm install @modelcontextprotocol/sdk @x402/fetch @x402/evm viem zod
 ```
 
 `mcp-registry.ts`:
@@ -15,19 +15,27 @@ npm install @modelcontextprotocol/sdk x402-fetch viem zod
 ```ts
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createWalletClient, http, publicActions } from "viem";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
 import { privateKeyToAccount } from "viem/accounts";
-import { baseSepolia } from "viem/chains";
-import { wrapFetchWithPayment } from "x402-fetch";
 import { z } from "zod";
 
 const BASE_URL = process.env.X402_REGISTRY_URL ?? "http://localhost:4030";
 
 // One wallet, reused for every purchase. Its balance IS the spending cap.
 const account = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
-const wallet = createWalletClient({ account, chain: baseSepolia, transport: http() })
-  .extend(publicActions);
-const pay = wrapFetchWithPayment(fetch, wallet as never);
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(account));
+
+// Optional hard cap per session, checked before each payment is signed.
+let spentMicros = 0n;
+const CAP_MICROS = 200_000n; // $0.20 in USDC atomic units
+client.onBeforePaymentCreation(async ({ selectedRequirements }) => {
+  const amount = BigInt(selectedRequirements.amount);
+  if (spentMicros + amount > CAP_MICROS) return { abort: true, reason: "x402 spend cap reached" };
+  spentMicros += amount;
+});
+
+const pay = wrapFetchWithPayment(fetch, client);
 
 const server = new McpServer({ name: "x402-skill-registry", version: "0.1.0" });
 
@@ -69,9 +77,9 @@ server.tool(
 server.tool(
   "register_skill",
   "Register an x402 service in the registry and get back a signed listing plus a one-time " +
-    "updateKey. $0.01 USDC. IMPORTANT: `rails` must include BOTH an EVM rail (base or " +
-    "base-sepolia) AND a Solana rail (solana or solana-devnet) — a single-rail listing is " +
-    "rejected with 422 and the fee is still charged. Save the updateKey: it is returned once.",
+    "updateKey. $0.01 USDC. IMPORTANT: `rails` must include BOTH an EVM rail (Base or " +
+    "Base Sepolia) AND a Solana rail (Solana or Solana Devnet) — a single-rail listing is " +
+    "rejected with 422 (and not charged). Save the updateKey: it is returned once.",
   {
     name: z.string().max(80),
     description: z.string().max(1000),
@@ -89,7 +97,14 @@ server.tool(
     rails: z
       .array(
         z.object({
-          network: z.enum(["base", "base-sepolia", "solana", "solana-devnet"]),
+          network: z
+            .enum([
+              "eip155:8453",
+              "eip155:84532",
+              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+              "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            ])
+            .describe("CAIP-2: Base, Base Sepolia, Solana, Solana Devnet"),
           payTo: z.string(),
           asset: z.string().optional(),
           facilitator: z.string().optional(),
@@ -152,12 +167,16 @@ acquired and paid for inside it, with no key issued and no account created.
   index writes a better paid query than one guessing at terms, and often does not need the
   paid call at all.
 - **Budget the wallet, not the tool.** The MCP process holds the key; its balance is the
-  ceiling on what the agent can spend.
+  ceiling on what the agent can spend. The `onBeforePaymentCreation` cap above is a second
+  one: it reads `selectedRequirements.amount` before signing, because an x402 v2 receipt
+  carries no amount.
 - **Chain the discovery.** The value of `search_skills` is `skillMdUrl`. Give the model a
   plain `fetch` tool alongside it so it can read that file and then call the service directly.
 - **Teach the dual-rail rule.** The tool description above does it: a registration missing a
-  rail is a 422 *and* still costs $0.01. Have the model check both rails before posting.
+  rail is a 422. It is not charged (the payment settles only on success), but the round trip
+  is wasted. Have the model check both rails before posting.
 - **Save the `updateKey`.** Returned once, stored only as a hash. Persist it outside the
   conversation.
-- **Solana rail.** Swap `wrapFetchWithPayment` for a Solana x402 client if the agent's wallet
-  lives on Solana; the registry accepts either and the tool code is unchanged.
+- **Solana rail.** Register `ExactSvmScheme` from `@x402/svm/exact/client` for `"solana:*"` on
+  the same `x402Client` if the agent's wallet lives on Solana; the registry accepts either and
+  the tool code is unchanged.

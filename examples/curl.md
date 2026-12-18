@@ -25,10 +25,10 @@ curl -s localhost:4030/skills.json \
 ```
 
 ```json
-{ "name": "x402-podcasts",      "rails": ["base-sepolia", "solana"], "origin": "seed" }
-{ "name": "x402-skill-md",      "rails": ["base-sepolia", "solana"], "origin": "seed" }
-{ "name": "x402-github-bounty", "rails": ["base-sepolia", "solana"], "origin": "seed" }
-{ "name": "x402-domains",       "rails": ["base-sepolia", "solana"], "origin": "seed" }
+{ "name": "x402-podcasts",      "rails": ["eip155:84532", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], "origin": "seed" }
+{ "name": "x402-skill-md",      "rails": ["eip155:84532", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], "origin": "seed" }
+{ "name": "x402-github-bounty", "rails": ["eip155:84532", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], "origin": "seed" }
+{ "name": "x402-domains",       "rails": ["eip155:84532", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], "origin": "seed" }
 ```
 
 Nothing is paywalled here. **The list is free; ranking it is not.**
@@ -42,58 +42,62 @@ curl -i -s 'localhost:4030/search?q=domain'
 ```http
 HTTP/1.1 402 Payment Required
 Content-Type: application/json
+PAYMENT-REQUIRED: eyJ4NDAyVmVyc2lvbiI6Miwi…
 ```
+
+The `PAYMENT-REQUIRED` header is the base64 of the same object the body carries (x402 v2):
 
 ```jsonc
 {
-  "x402Version": 1,
-  "error": "X-PAYMENT header is required",
+  "x402Version": 2,
+  "error": "PAYMENT-SIGNATURE header is required",
+  "resource": {
+    "url": "http://localhost:4030/search",
+    "description": "Search the registry for skills matching a query, with prices and skill.md URLs",
+    "mimeType": "application/json",
+    "serviceName": "x402-skill-registry"
+  },
   "accepts": [
     {
       "scheme": "exact",
-      "network": "base-sepolia",
-      "maxAmountRequired": "1000",              // 1000 base units = $0.001 USDC (6 dp)
-      "resource": "http://localhost:4030/search",
-      "description": "Search the registry for skills matching a query, with prices and skill.md URLs",
-      "mimeType": "application/json",
+      "network": "eip155:84532",
+      "amount": "1000",              // 1000 atomic units = $0.001 USDC (6 dp)
       "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
-      "maxTimeoutSeconds": 60,
+      "maxTimeoutSeconds": 120,
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
       "extra": { "name": "USDC", "version": "2" }
     },
     {
       "scheme": "exact",
-      "network": "solana",
-      "maxAmountRequired": "1000",
-      "resource": "http://localhost:4030/search",
-      "description": "Search the registry for skills matching a query, with prices and skill.md URLs",
-      "mimeType": "application/json",
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      "amount": "1000",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "maxTimeoutSeconds": 60,
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      "extra": { "name": "USD Coin", "decimals": 6, "feePayer": "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4" }
+      "maxTimeoutSeconds": 120,
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+      "extra": { "feePayer": "<the facilitator's fee payer>" }
     }
   ]
 }
 ```
 
-Note the two facilitators behind those rails: `x402.org` for the Base Sepolia entry, PayAI for
-the Solana one. `x402.org` lists only test networks (`base-sepolia`, `solana-devnet`), so it
-cannot settle the default mainnet `solana` rail; PayAI lists `base`, `solana` and their test
-networks.
+Networks are CAIP-2 ids: `eip155:84532` is Base Sepolia and
+`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` is Solana Devnet, the defaults. One facilitator
+settles both (`x402.org` on testnets, PayAI once `NETWORK=base`), and `extra.feePayer` is
+read from it.
 
 ## 2. Build the payment
 
-`X-PAYMENT` is base64 of a JSON payload proving you authorised exactly
-`maxAmountRequired` to `payTo` on the rail you chose.
+`PAYMENT-SIGNATURE` is base64 of an x402 v2 `PaymentPayload` proving you authorised exactly
+`amount` to `payTo` on the rail you chose. It echoes the `accepts` entry you picked in
+`accepted`.
 
 **EVM rail** — an EIP-3009 `transferWithAuthorization` signature:
 
 ```jsonc
 {
-  "x402Version": 1,
-  "scheme": "exact",
-  "network": "base-sepolia",
+  "x402Version": 2,
+  "resource": { "url": "…", … },
+  "accepted": { "scheme": "exact", "network": "eip155:84532", "amount": "…", … },
   "payload": {
     "signature": "0x…",
     "authorization": {
@@ -108,12 +112,13 @@ networks.
 }
 ```
 
-**Solana rail** — a signed SPL `transferChecked` transaction, base64, in the same envelope.
-The browser demo builds this through `/api/x402-checkout?action=prepare` then
-`?action=encode`; an agent can call the same helpers directly.
+**Solana rail** — a signed SPL `transferChecked` transaction, base64, in the same envelope,
+with `extra.feePayer` as the fee payer. `ExactSvmScheme` from `@x402/svm/exact/client` builds
+and signs it; the browser demo builds it through `/api/x402-checkout?action=prepare` then
+`?action=encode`.
 
 ```bash
-X_PAYMENT=$(printf '%s' "$PAYLOAD_JSON" | base64 -w0)
+PAYMENT_SIGNATURE=$(printf '%s' "$PAYLOAD_JSON" | base64 -w0)
 ```
 
 After doing it by hand once:
@@ -125,12 +130,12 @@ PRIVATE_KEY=0xyourTestnetKey npm run client
 ## 3. Retry with the header → 200 + the results
 
 ```bash
-curl -i -s 'localhost:4030/search?q=domain' -H "X-PAYMENT: $X_PAYMENT"
+curl -i -s 'localhost:4030/search?q=domain' -H "PAYMENT-SIGNATURE: $PAYMENT_SIGNATURE"
 ```
 
 ```http
 HTTP/1.1 200 OK
-X-PAYMENT-RESPONSE: eyJzdWNjZXNzIjp0cnVlLCJyYWlsIjoiZXZtIiwi…
+PAYMENT-RESPONSE: eyJzdWNjZXNzIjp0cnVlLCJ0cmFuc2FjdGlvbiI6…
 ```
 
 ```json
@@ -151,8 +156,8 @@ X-PAYMENT-RESPONSE: eyJzdWNjZXNzIjp0cnVlLCJyYWlsIjoiZXZtIiwi…
       ],
       "cheapestPaidRoute": 0.001,
       "rails": [
-        { "rail": "evm", "network": "base-sepolia", "asset": "USDC", "payTo": "0x40252CF…" },
-        { "rail": "solana", "network": "solana", "asset": "USDC", "payTo": "WwwuGbqH…" }
+        { "rail": "evm", "network": "eip155:84532", "asset": "USDC", "payTo": "0x40252CF…" },
+        { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "asset": "USDC", "payTo": "WwwuGbqH…" }
       ],
       "dualRail": true,
       "origin": "seed",
@@ -161,9 +166,12 @@ X-PAYMENT-RESPONSE: eyJzdWNjZXNzIjp0cnVlLCJyYWlsIjoiZXZtIiwi…
     }
   ],
   "searchedAt": "2026-08-07T12:00:00.000Z",
-  "receipt": { "success": true, "rail": "evm", "network": "base-sepolia", "transaction": "0x…" }
+  "receipt": { "success": true, "rail": "evm", "network": "eip155:84532", "transaction": null, "payer": "0x…", "amount": "…" }
 }
 ```
+
+The inline `receipt` is written before the payment settles, so its `transaction` is `null`;
+the hash is in the `PAYMENT-RESPONSE` header (base64 `{ success, transaction, network, payer }`).
 
 `score` and `matched` are the whole ranking, exposed. Exact name 10, name substring 5,
 category 3, description 2, route text 1, summed across terms.
@@ -174,13 +182,13 @@ Then follow `skillMdUrl` and you know how to call and pay that service.
 
 ```bash
 # only listings I can pay on Solana
-curl -s 'localhost:4030/search?q=data&rail=solana' -H "X-PAYMENT: $X_PAYMENT"
+curl -s 'localhost:4030/search?q=data&rail=solana' -H "PAYMENT-SIGNATURE: $PAYMENT_SIGNATURE"
 
 # only listings with something at or below a tenth of a cent
-curl -s 'localhost:4030/search?maxPrice=0.001' -H "X-PAYMENT: $X_PAYMENT"
+curl -s 'localhost:4030/search?maxPrice=0.001' -H "PAYMENT-SIGNATURE: $PAYMENT_SIGNATURE"
 
 # a whole category, ranked by name
-curl -s 'localhost:4030/search?category=weather&limit=50' -H "X-PAYMENT: $X_PAYMENT"
+curl -s 'localhost:4030/search?category=weather&limit=50' -H "PAYMENT-SIGNATURE: $PAYMENT_SIGNATURE"
 ```
 
 Omitting `q` lists everything that passes the filters, so `/search` doubles as a filtered
@@ -191,7 +199,7 @@ browse.
 ```bash
 curl -s -X POST localhost:4030/register \
   -H 'content-type: application/json' \
-  -H "X-PAYMENT: $X_PAYMENT_10000" \
+  -H "PAYMENT-SIGNATURE: $PAYMENT_SIGNATURE_10000" \
   -d '{
     "name": "my-weather-api",
     "description": "Hourly forecasts from NWS, per call.",
@@ -203,10 +211,10 @@ curl -s -X POST localhost:4030/register \
       { "resource": "GET /forecast", "price": "$0.001", "description": "Hourly forecast for a point" }
     ],
     "rails": [
-      { "rail": "evm", "network": "base", "asset": "USDC",
+      { "rail": "evm", "network": "eip155:8453", "asset": "USDC",
         "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
-        "facilitator": "https://x402.org/facilitator" },
-      { "rail": "solana", "network": "solana", "asset": "USDC",
+        "facilitator": "https://facilitator.payai.network" },
+      { "rail": "solana", "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", "asset": "USDC",
         "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
         "facilitator": "https://facilitator.payai.network" }
     ]
@@ -227,7 +235,7 @@ curl -s -X POST localhost:4030/register \
 
 ```bash
 curl -s -X POST localhost:4030/register \
-  -H 'content-type: application/json' -H "X-PAYMENT: $X_PAYMENT_10000" \
+  -H 'content-type: application/json' -H "PAYMENT-SIGNATURE: $PAYMENT_SIGNATURE_10000" \
   -d '{ "name":"evm-only", "description":"…", "skillMdUrl":"https://x.example/skill.md",
         "resources":[{"resource":"GET /x","price":"$0.001"}],
         "rails":[{"network":"base","payTo":"0x40252CFDF8B20Ed757D61ff157719F33Ec332402"}] }' | jq
@@ -236,12 +244,13 @@ curl -s -X POST localhost:4030/register \
 ```json
 {
   "error": "NOT_DUAL_RAIL",
-  "message": "Listings must carry both rails. Missing: a Solana rail (solana or solana-devnet). An agent's wallet lives on exactly one chain — a single-rail listing is unusable to everyone on the other one, and this registry will not publish a price that half its readers cannot pay.",
+  "message": "Listings must carry both rails. Missing: a Solana rail (Solana or Solana Devnet). An agent's wallet lives on exactly one chain — a single-rail listing is unusable to everyone on the other one, and this registry will not publish a price that half its readers cannot pay.",
   "detail": { "hasEvm": true, "hasSolana": false }
 }
 ```
 
-HTTP 422, and **you still paid.** The fee buys the validation.
+HTTP 422, and **nothing was charged**: the payment settles only when the route answers below
+400, so a rejected registration carries no `PAYMENT-RESPONSE`.
 
 ## 7. Check a signature — free
 
@@ -265,15 +274,15 @@ canonicalisation sorts keys recursively before hashing.
 
 ## 8. Prices are separate payments
 
-$0.01 for register, $0.001 for search. `X-PAYMENT` is not a session: each paid call needs its
+$0.01 for register, $0.001 for search. `PAYMENT-SIGNATURE` is not a session: each paid call needs its
 own signed payment for its own amount.
 
 ## Errors you may hit
 
 | what you sent | you get |
 |---|---|
-| no header on a paid route | 402, `error: "X-PAYMENT header is required"` |
-| garbage header | 402, `error: "invalid X-PAYMENT header: …"` |
+| no header on a paid route | 402, `error: "PAYMENT-SIGNATURE header is required"` |
+| garbage header | 402, `error: "invalid PAYMENT-SIGNATURE header: …"` |
 | a rail we don't take | 402, `error: "unsupported rail: …"` |
 | short-paid or expired authorisation | 402, `error:` the facilitator's `invalidReason` |
 | `?rail=bitcoin` | 400, `BAD_REQUEST` |

@@ -44,8 +44,9 @@ npm run dev
 ```
 x402-skill-registry listening on http://localhost:4030
 Payment rails (USDC — the client picks):
-  evm     base-sepolia   → 0x40252CFDF8B20Ed757D61ff157719F33Ec332402  via https://x402.org/facilitator
-  solana  solana         → WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW  via https://facilitator.payai.network
+  evm     eip155:84532                             → 0x40252CFDF8B20Ed757D61ff157719F33Ec332402
+  solana  solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1  → WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW
+  facilitator: https://x402.org/facilitator
   note: using suite default payTo — set PAY_TO_ADDRESS / SOLANA_PAY_TO_ADDRESS to receive funds yourself
 Index: 4 listings (0 registered, 4 seed) — seeded 4 suite services on first boot
 Policy: listings must carry BOTH an EVM and a Solana rail
@@ -80,10 +81,10 @@ curl -s localhost:4030/skills.json \
 ```
 
 ```json
-{ "name": "x402-podcasts",      "rails": ["base-sepolia", "solana"], "origin": "seed" }
-{ "name": "x402-skill-md",      "rails": ["base-sepolia", "solana"], "origin": "seed" }
-{ "name": "x402-github-bounty", "rails": ["base-sepolia", "solana"], "origin": "seed" }
-{ "name": "x402-domains",       "rails": ["base-sepolia", "solana"], "origin": "seed" }
+{ "name": "x402-podcasts",      "rails": ["eip155:84532", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], "origin": "seed" }
+{ "name": "x402-skill-md",      "rails": ["eip155:84532", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], "origin": "seed" }
+{ "name": "x402-github-bounty", "rails": ["eip155:84532", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], "origin": "seed" }
+{ "name": "x402-domains",       "rails": ["eip155:84532", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], "origin": "seed" }
 ```
 
 Nothing is behind the paywall here. **The list is free; ranking it is not.**
@@ -96,20 +97,21 @@ curl -i -s 'localhost:4030/search?q=domain'
 
 ```jsonc
 {
-  "x402Version": 1,
-  "error": "X-PAYMENT header is required",
+  "x402Version": 2,
+  "error": "PAYMENT-SIGNATURE header is required",
+  "resource": { "url": "…", "description": "…", "mimeType": "application/json" },
   "accepts": [
-    { "scheme": "exact", "network": "base-sepolia", "maxAmountRequired": "1000",
+    { "scheme": "exact", "network": "eip155:84532", "amount": "1000",
       "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e", … },
-    { "scheme": "exact", "network": "solana", "maxAmountRequired": "1000",
+    { "scheme": "exact", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "amount": "1000",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", … }
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU", … }
   ]
 }
 ```
 
-`maxAmountRequired` is in USDC base units — six decimals, so `"1000"` is $0.001.
+`amount` is in USDC atomic units — six decimals, so `"1000"` is $0.001.
 
 ## 6. Get a funded test wallet
 
@@ -136,12 +138,12 @@ The client posts a well-formed listing — note both rails:
     { "resource": "GET /alerts",   "price": "$0.001", "description": "Active severe-weather alerts" }
   ],
   "rails": [
-    { "rail": "evm",    "network": "base-sepolia", "asset": "USDC",
+    { "rail": "evm",    "network": "eip155:84532", "asset": "USDC",
       "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
       "facilitator": "https://x402.org/facilitator" },
-    { "rail": "solana", "network": "solana", "asset": "USDC",
+    { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "asset": "USDC",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "facilitator": "https://facilitator.payai.network" }
+      "facilitator": "https://x402.org/facilitator" }
   ]
 }
 ```
@@ -171,7 +173,7 @@ and gets back the signed record plus a one-time key:
 ## 8. Search for it
 
 ```bash
-curl -s 'localhost:4030/search?q=weather&rail=solana' -H "X-PAYMENT: $PAID" | jq
+curl -s 'localhost:4030/search?q=weather&rail=solana' -H "PAYMENT-SIGNATURE: $PAID" | jq
 ```
 
 ```json
@@ -184,7 +186,7 @@ curl -s 'localhost:4030/search?q=weather&rail=solana' -H "X-PAYMENT: $PAID" | jq
       "name": "demo-weather-…",
       "skillMdUrl": "https://weather.example.com/skill.md",
       "cheapestPaidRoute": 0.001,
-      "rails": [{ "rail": "evm", "network": "base-sepolia" }, { "rail": "solana", "network": "solana" }],
+      "rails": [{ "rail": "evm", "network": "eip155:84532" }, { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1" }],
       "dualRail": true,
       "origin": "registered",
       "score": 11,
@@ -215,13 +217,13 @@ can see immediately whether the problem is your query or the listing.
 
 ```bash
 # only listings I can pay on Solana
-curl -s 'localhost:4030/search?q=data&rail=solana' -H "X-PAYMENT: $PAID"
+curl -s 'localhost:4030/search?q=data&rail=solana' -H "PAYMENT-SIGNATURE: $PAID"
 
 # only listings with something at or below a tenth of a cent
-curl -s 'localhost:4030/search?maxPrice=0.001' -H "X-PAYMENT: $PAID"
+curl -s 'localhost:4030/search?maxPrice=0.001' -H "PAYMENT-SIGNATURE: $PAID"
 
 # everything in a category, ranked by name
-curl -s 'localhost:4030/search?category=weather&limit=50' -H "X-PAYMENT: $PAID"
+curl -s 'localhost:4030/search?category=weather&limit=50' -H "PAYMENT-SIGNATURE: $PAID"
 ```
 
 Omitting `q` lists everything that passes the filters, so `/search` doubles as a filtered
@@ -231,7 +233,7 @@ browse.
 
 ```bash
 curl -s -X POST localhost:4030/register \
-  -H 'content-type: application/json' -H "X-PAYMENT: $PAID_10000" \
+  -H 'content-type: application/json' -H "PAYMENT-SIGNATURE: $PAID_10000" \
   -d '{ "name": "evm-only", "description": "…", "skillMdUrl": "https://x.example/skill.md",
         "resources": [{"resource":"GET /x","price":"$0.001"}],
         "rails": [{"rail":"evm","network":"base","payTo":"0x40252CFDF8B20Ed757D61ff157719F33Ec332402"}] }'
@@ -240,15 +242,15 @@ curl -s -X POST localhost:4030/register \
 ```json
 {
   "error": "NOT_DUAL_RAIL",
-  "message": "Listings must carry both rails. Missing: a Solana rail (solana or solana-devnet). An agent's wallet lives on exactly one chain — a single-rail listing is unusable to everyone on the other one, and this registry will not publish a price that half its readers cannot pay.",
+  "message": "Listings must carry both rails. Missing: a Solana rail (Solana or Solana Devnet). An agent's wallet lives on exactly one chain — a single-rail listing is unusable to everyone on the other one, and this registry will not publish a price that half its readers cannot pay.",
   "detail": { "hasEvm": true, "hasSolana": false }
 }
 ```
 
-**You still paid the $0.01.** The fee buys the validation, and a rejection is a real answer.
-Check your rails before registering — or better, run your `skill.md` through
-[`x402-skill-md`](https://github.com/nirholas/x402-skill-md), whose rules SM005/SM006 catch
-the same thing for free.
+**Nothing was charged.** The payment settles only when the route answers below 400, so the
+422 carries no `PAYMENT-RESPONSE`. Check your rails before registering anyway — or run your
+`skill.md` through [`x402-skill-md`](https://github.com/nirholas/x402-skill-md), whose rules
+SM005/SM006 catch the same thing before you sign a payment.
 
 ## 10. Buy a search from a browser
 
@@ -274,7 +276,7 @@ Phantom signs serialized transactions but does not build instructions, so the br
 server to construct the SPL transfer. `mountSolanaCheckout()` mounts the modal package's
 `/api/x402-checkout` router for exactly that.
 
-It is **not** in the verification path. Verification and settlement go through the rail's
+It is **not** in the verification path. Verification and settlement go through the
 facilitator like every other x402 payment. If the optional peers are missing you will see:
 
 ```
@@ -286,14 +288,9 @@ and everything else — including agent-side Solana payments — keeps working.
 ## 11. Going to mainnet
 
 ```bash
-# EVM rail → Base mainnet
+# Both rails → mainnet (Solana follows NETWORK); the facilitator then defaults to
+# https://facilitator.payai.network, which settles Base and Solana
 NETWORK=base
-FACILITATOR_URL=https://facilitator.payai.network   # lists base; x402.org lists only base-sepolia
-
-# Solana rail → already mainnet by default
-SOLANA_NETWORK=mainnet-beta
-SOLANA_FACILITATOR_URL=https://facilitator.payai.network
-SOLANA_FEE_PAYER=<feePayer for network "solana" from the facilitator's /supported>
 SOLANA_RPC_URL=https://your-rpc-provider.example
 
 # your own addresses, or you are donating to the suite
@@ -308,14 +305,11 @@ SIGNING_SECRET=<32+ random bytes>
 DATA_DIR=/var/lib/x402-registry     # on a volume you back up
 ```
 
-The two rails have separate facilitator settings. `https://x402.org/facilitator` lists only test
-networks (`base-sepolia`, `solana-devnet`), which is why `SOLANA_FACILITATOR_URL` exists and
-defaults to PayAI's. A facilitator can serve both rails only if its `/supported` response lists
-both networks: PayAI's lists `base` and `solana`, `x402.org`'s lists neither.
-
-`SOLANA_FEE_PAYER` defaults to PayAI's **devnet** account, which does not match PayAI's mainnet
-`solana` entry. For mainnet Solana set it to the `feePayer` in
-`https://facilitator.payai.network/supported` for network `solana`.
+One facilitator settles both rails. `https://x402.org/facilitator` settles only the test
+networks (Base Sepolia, Solana Devnet), so with `NETWORK=base` the server switches to PayAI's
+unless `FACILITATOR_URL` names another one. The Solana fee payer is read from the
+facilitator's `/supported` list, so there is nothing to set for it. Rails the facilitator does
+not settle are left out of the 402 at startup, with a log line.
 
 Back up `DATA_DIR`. It is the entire registry.
 

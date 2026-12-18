@@ -1,7 +1,7 @@
 // GENERATED from openapi.json — do not edit by hand.
 //
-// Per-route invocation contracts published inside the x402 402 challenge as
-// `accepts[].outputSchema`. `input` tells an agent how to build the request
+// Per-route invocation contracts published inside the x402 v2 402 challenge as
+// the Bazaar discovery extension (`extensions.bazaar`). `input` tells an agent how to build the request
 // (method, query/path params, JSON body fields); `output` is the JSON Schema of
 // the 200 body it gets back once payment settles.
 //
@@ -115,7 +115,12 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
               },
               "network": {
                 "type": "string",
+                "description": "CAIP-2 id (stored form) or the v1 name, which is accepted and stored as CAIP-2.",
                 "enum": [
+                  "eip155:8453",
+                  "eip155:84532",
+                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                  "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
                   "base",
                   "base-sepolia",
                   "solana",
@@ -133,11 +138,11 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
               "facilitator": {
                 "type": "string",
                 "format": "uri",
-                "description": "The facilitator that settles THIS rail \u2014 they are chain-specific."
+                "description": "The facilitator that settles this rail, if the service names one."
               },
               "feePayer": {
                 "type": "string",
-                "description": "Solana only: the sponsor account that pays the network fee."
+                "description": "Solana only, optional: the account that pays the network fee. x402 v2 services take it from their facilitator."
               }
             }
           },
@@ -256,7 +261,12 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
                   },
                   "network": {
                     "type": "string",
+                    "description": "CAIP-2 id (stored form) or the v1 name, which is accepted and stored as CAIP-2.",
                     "enum": [
+                      "eip155:8453",
+                      "eip155:84532",
+                      "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                      "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
                       "base",
                       "base-sepolia",
                       "solana",
@@ -274,11 +284,11 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
                   "facilitator": {
                     "type": "string",
                     "format": "uri",
-                    "description": "The facilitator that settles THIS rail \u2014 they are chain-specific."
+                    "description": "The facilitator that settles this rail, if the service names one."
                   },
                   "feePayer": {
                     "type": "string",
-                    "description": "Solana only: the sponsor account that pays the network fee."
+                    "description": "Solana only, optional: the account that pays the network fee. x402 v2 services take it from their facilitator."
                   }
                 }
               }
@@ -362,7 +372,12 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
         },
         "network": {
           "type": "string",
+          "description": "CAIP-2 id (stored form) or the v1 name, which is accepted and stored as CAIP-2.",
           "enum": [
+            "eip155:8453",
+            "eip155:84532",
+            "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+            "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
             "base",
             "base-sepolia",
             "solana",
@@ -512,7 +527,12 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
                         },
                         "network": {
                           "type": "string",
+                          "description": "CAIP-2 id (stored form) or the v1 name, which is accepted and stored as CAIP-2.",
                           "enum": [
+                            "eip155:8453",
+                            "eip155:84532",
+                            "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                            "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
                             "base",
                             "base-sepolia",
                             "solana",
@@ -530,11 +550,11 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
                         "facilitator": {
                           "type": "string",
                           "format": "uri",
-                          "description": "The facilitator that settles THIS rail \u2014 they are chain-specific."
+                          "description": "The facilitator that settles this rail, if the service names one."
                         },
                         "feePayer": {
                           "type": "string",
-                          "description": "Solana only: the sponsor account that pays the network fee."
+                          "description": "Solana only, optional: the account that pays the network fee. x402 v2 services take it from their facilitator."
                         }
                       }
                     }

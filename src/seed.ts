@@ -7,23 +7,25 @@
  * what a registry does — not to inflate a count.
  */
 import { DEFAULT_EVM_PAY_TO, DEFAULT_SOLANA_PAY_TO } from "./payments.js";
+import { BASE_SEPOLIA, SOLANA_DEVNET } from "./x402.js";
 import type { ListingInput } from "./listing.js";
 
+// The suite's defaults (x402 v2): Base Sepolia and Solana Devnet, both settled
+// by the x402.org facilitator, which also supplies the Solana fee payer.
 const RAILS = [
   {
     rail: "evm",
-    network: "base-sepolia",
+    network: BASE_SEPOLIA,
     asset: "USDC",
     payTo: DEFAULT_EVM_PAY_TO,
     facilitator: "https://x402.org/facilitator",
   },
   {
     rail: "solana",
-    network: "solana",
+    network: SOLANA_DEVNET,
     asset: "USDC",
     payTo: DEFAULT_SOLANA_PAY_TO,
-    facilitator: "https://facilitator.payai.network",
-    feePayer: "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4",
+    facilitator: "https://x402.org/facilitator",
   },
 ];
 

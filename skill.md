@@ -25,66 +25,73 @@ search costs a tenth of a cent.
 
 ## Payment
 
-This service speaks **x402** (HTTP 402 Payment Required), protocol version 1, scheme
-`exact`. Every paid route answers an unpaid request with a 402 whose `accepts` array carries
-**two rails — USDC on Base (EVM) and USDC on Solana. Your client picks whichever it can
-sign.**
+This service speaks **x402 v2** (HTTP 402 Payment Required), scheme `exact`. Every paid route
+answers an unpaid request with a 402 whose `PaymentRequired` object (in the `PAYMENT-REQUIRED`
+header, base64, and as the JSON body) carries **two rails — USDC on Base (EVM) and USDC on
+Solana. Your client picks whichever it can sign.**
 
-| rail | network | asset | payTo | facilitator |
-|---|---|---|---|---|
-| evm | `base-sepolia` | USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | `https://x402.org/facilitator` |
-| solana | `solana` | USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | `https://facilitator.payai.network` |
+| rail | network (default) | asset | payTo |
+|---|---|---|---|
+| evm | `eip155:84532` (Base Sepolia) | USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` |
+| solana | `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (Solana Devnet) | USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
 
-Each rail has its own facilitator setting. The reference `x402.org` facilitator lists only test
-networks (`base-sepolia`, `solana-devnet`), so the Solana rail defaults to PayAI, which also
-lists `base` and `solana`. Override with `FACILITATOR_URL` and `SOLANA_FACILITATOR_URL`. The
-default Solana `feePayer` is PayAI's devnet account; for mainnet `solana` set `SOLANA_FEE_PAYER`
-to the mainnet account in PayAI's `/supported` response.
+Both rails default to test networks; `NETWORK=base` moves both to mainnet (`eip155:8453`,
+`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`). One facilitator settles both rails:
+`https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet
+(override with `FACILITATOR_URL`). The Solana `feePayer` comes from that facilitator.
 
 ```json
 {
-  "x402Version": 1,
-  "error": "X-PAYMENT header is required",
+  "x402Version": 2,
+  "error": "PAYMENT-SIGNATURE header is required",
+  "resource": {
+    "url": "http://localhost:4030/search",
+    "description": "Search the registry for skills matching a query, with prices and skill.md URLs",
+    "mimeType": "application/json",
+    "serviceName": "x402-skill-registry"
+  },
   "accepts": [
     {
       "scheme": "exact",
-      "network": "base-sepolia",
-      "maxAmountRequired": "1000",
-      "resource": "http://localhost:4030/search",
-      "description": "Search the registry for skills matching a query, with prices and skill.md URLs",
-      "mimeType": "application/json",
-      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
-      "maxTimeoutSeconds": 60,
+      "network": "eip155:84532",
+      "amount": "1000",
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
+      "maxTimeoutSeconds": 120,
       "extra": { "name": "USDC", "version": "2" }
     },
     {
       "scheme": "exact",
-      "network": "solana",
-      "maxAmountRequired": "1000",
-      "resource": "http://localhost:4030/search",
-      "description": "Search the registry for skills matching a query, with prices and skill.md URLs",
-      "mimeType": "application/json",
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      "amount": "1000",
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "maxTimeoutSeconds": 60,
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      "extra": { "name": "USD Coin", "decimals": 6, "feePayer": "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4" }
+      "maxTimeoutSeconds": 120,
+      "extra": { "feePayer": "<the facilitator's fee payer>" }
     }
-  ]
+  ],
+  "extensions": { "bazaar": { "info": { "input": { "…": "…" }, "output": { "…": "…" } }, "schema": { "…": "…" } } }
 }
 ```
 
-- **Asset:** USDC (6 decimals) on both rails. `maxAmountRequired` is in base units — `"1000"`
+- **Asset:** USDC (6 decimals) on both rails. `amount` is in atomic units — `"1000"`
   is $0.001.
-- **Invocation contract:** every accept also carries `outputSchema.input` (how to build the
-  request — method, query/path params, JSON body fields) and `outputSchema.output` (the JSON
-  Schema of the 200 body). Both are elided above for readability and both are generated from
-  `openapi.json`, so an agent can plan and call the route from the challenge alone.
-- **How to pay:** any x402 client. `x402-fetch` + `viem` on the EVM rail; on Solana build the
-  SPL `transferChecked` (the network fee is sponsored by `extra.feePayer`, so you need no
-  SOL), sign it, and base64 the envelope into `X-PAYMENT`.
-- **Receipt:** paid responses carry `X-PAYMENT-RESPONSE` (base64 JSON with `rail`, `network`,
-  `transaction`, `payer`, `amount`) and repeat it inline as `receipt`.
+- **Invocation contract:** the challenge carries the Bazaar discovery extension
+  (`extensions.bazaar`): `info.input` (how to build the request — method, query params or
+  JSON body) and `info.output` (an example of the 200 body), with JSON Schemas for both. They
+  are elided above and generated from `openapi.json`, so an agent can plan and call the route
+  from the challenge alone.
+- **How to pay:** any x402 v2 client. `@x402/fetch` with `ExactEvmScheme` from
+  `@x402/evm/exact/client` (and a `viem` account) on the EVM rail, or `ExactSvmScheme` from
+  `@x402/svm/exact/client` on Solana (the network fee is paid by `extra.feePayer`, so you need
+  no SOL). The payment goes in `PAYMENT-SIGNATURE`; a v1 `X-PAYMENT` payload is refused.
+- **When you are charged:** the payment is verified, the route runs, and it settles only if
+  the route answered below 400. A rejected registration (409, 422) or a bad search (400)
+  costs nothing.
+- **Receipt:** paid responses carry `PAYMENT-RESPONSE` (base64 JSON: `success`,
+  `transaction`, `network`, `payer`). The body repeats the payment inline as `receipt`
+  (`rail`, `network`, `payer`, `amount`, `asset`); its `transaction` is `null` because
+  settlement happens after the body is built — read the hash from the header.
 
 ## The dual-rail rule
 
@@ -117,8 +124,11 @@ this response, with a one-time `updateKey`.
 | `contact` | body | string | no | Email or URL |
 | `ttlDays` | body | integer | no | 1–3650, default 365. Past `expiresAt` a listing drops out of search and the index |
 
-Networks accepted: `base`, `base-sepolia`, `solana`, `solana-devnet`. EVM `payTo` must be
-`0x` + 40 hex; Solana `payTo` must be base58.
+Networks accepted: Base, Base Sepolia, Solana and Solana Devnet, as CAIP-2 ids
+(`eip155:8453`, `eip155:84532`, `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`,
+`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`) or as the v1 names `base`, `base-sepolia`,
+`solana`, `solana-devnet`; the listing stores CAIP-2. EVM `payTo` must be `0x` + 40 hex;
+Solana `payTo` must be base58.
 
 **Response 200**
 
@@ -138,10 +148,10 @@ Networks accepted: `base`, `base-sepolia`, `solana`, `solana-devnet`. EVM `payTo
       { "resource": "GET /forecast", "price": "$0.001", "description": "Hourly forecast for a point" }
     ],
     "rails": [
-      { "rail": "evm", "network": "base", "asset": "USDC", "payTo": "0xYourAddress",
-        "facilitator": "https://x402.org/facilitator" },
-      { "rail": "solana", "network": "solana", "asset": "USDC", "payTo": "YourSolanaAddress",
-        "facilitator": "https://facilitator.payai.network" }
+      { "rail": "evm", "network": "eip155:8453", "asset": "USDC", "payTo": "0xYourAddress",
+        "facilitator": "https://facilitator.payai.network" },
+      { "rail": "solana", "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", "asset": "USDC",
+        "payTo": "YourSolanaAddress", "facilitator": "https://facilitator.payai.network" }
     ],
     "dualRail": true,
     "contact": "ops@weather.example.com",
@@ -155,7 +165,7 @@ Networks accepted: `base`, `base-sepolia`, `solana`, `solana-devnet`. EVM `payTo
   "updateKeyNote": "Keep updateKey secret — it is the only way to replace this listing. Stored only as a hash.",
   "listingUrl": "/listing/9c1f8a4e-…",
   "indexUrl": "/skills.json",
-  "receipt": { "success": true, "rail": "evm", "network": "base-sepolia", "transaction": "0x…" }
+  "receipt": { "success": true, "rail": "evm", "network": "eip155:84532", "transaction": null, "payer": "0x…", "amount": "10000" }
 }
 ```
 
@@ -171,7 +181,7 @@ Ranked search over live listings. The result set is the purchased artifact.
 |---|---|---|---|---|
 | `q` | query | string | no | Free text over name, categories, description and route names. Omit to list everything, ranked by name |
 | `rail` | query | string | no | `evm` or `solana` — only listings accepting that rail |
-| `network` | query | string | no | Exact network, e.g. `solana-devnet` |
+| `network` | query | string | no | One network, as a CAIP-2 id or v1 name, e.g. `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` or `solana-devnet` |
 | `category` | query | string | no | Exact category match |
 | `maxPrice` | query | number | no | Only listings whose cheapest paid route is at or below this USD amount |
 | `limit` | query | integer | no | 1–50, default 10 |
@@ -203,8 +213,8 @@ so you can judge relevance yourself rather than trusting a number.
       ],
       "cheapestPaidRoute": 0.001,
       "rails": [
-        { "rail": "evm", "network": "base-sepolia", "asset": "USDC", "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402", "facilitator": "https://x402.org/facilitator" },
-        { "rail": "solana", "network": "solana", "asset": "USDC", "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW", "facilitator": "https://facilitator.payai.network" }
+        { "rail": "evm", "network": "eip155:84532", "asset": "USDC", "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402", "facilitator": "https://x402.org/facilitator" },
+        { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "asset": "USDC", "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW", "facilitator": "https://x402.org/facilitator" }
       ],
       "dualRail": true,
       "origin": "seed",
@@ -213,7 +223,7 @@ so you can judge relevance yourself rather than trusting a number.
     }
   ],
   "searchedAt": "2026-08-07T12:00:00.000Z",
-  "receipt": { "success": true, "rail": "solana", "network": "solana", "transaction": "5Qm…" }
+  "receipt": { "success": true, "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "transaction": null, "payer": "7xK…", "amount": "1000" }
 }
 ```
 
@@ -271,12 +281,12 @@ and judge for yourself.
 | status | body `error` | meaning |
 |---|---|---|
 | 400 | `BAD_REQUEST` | malformed query parameter — `rail` not `evm`/`solana`, `maxPrice` not a number |
-| 402 | — | payment required or rejected; body is the dual-rail challenge with `error` explaining why |
+| 402 | — | payment required, rejected or not settled; body (and `PAYMENT-REQUIRED`) is the dual-rail challenge with `error` explaining why |
 | 404 | `LISTING_NOT_FOUND` | unknown `listingId` |
 | 409 | `NAME_TAKEN` | a live listing already uses that name |
 | 422 | `NOT_DUAL_RAIL` | the listing does not carry both an EVM and a Solana rail — the one rule this registry enforces absolutely |
 | 422 | `MISSING_RAILS` | no `rails` array at all |
-| 422 | `UNSUPPORTED_NETWORK` | a rail names a network outside base / base-sepolia / solana / solana-devnet |
+| 422 | `UNSUPPORTED_NETWORK` | a rail names a network other than Base, Base Sepolia, Solana or Solana Devnet |
 | 422 | `INVALID_LISTING` | a field is missing, too long, or malformed; `message` names the field |
 
 ## Data source

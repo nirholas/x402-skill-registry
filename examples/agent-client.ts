@@ -7,14 +7,16 @@
  * ③ register a listing ($0.01)   ④ search for it ($0.001)
  * ⑤ prove the registry rejects a single-rail listing
  *
- * `wrapFetchWithPayment` catches each 402, picks the EVM requirement out of the
- * dual-rail `accepts` array, signs an EIP-3009 authorisation for the exact
- * amount, and retries with `X-PAYMENT`. The Solana rail is shown at the bottom.
+ * `wrapFetchWithPayment` from the official `@x402/fetch` client (x402 v2) catches
+ * each 402, reads the `PAYMENT-REQUIRED` header, picks the EVM requirement out of
+ * the dual-rail `accepts` array, signs an EIP-3009 authorisation for the exact
+ * amount, and retries with `PAYMENT-SIGNATURE`. The payment settles only if the
+ * route answers below 400. The Solana rail is shown at the bottom.
  */
-import { createWalletClient, http, publicActions } from "viem";
+import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
 import { privateKeyToAccount } from "viem/accounts";
-import { base, baseSepolia } from "viem/chains";
-import { wrapFetchWithPayment, decodeXPaymentResponse } from "x402-fetch";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:4030";
 const PRIVATE_KEY = process.env.PRIVATE_KEY as `0x${string}` | undefined;
@@ -37,17 +39,17 @@ const LISTING = {
   rails: [
     {
       rail: "evm",
-      network: "base-sepolia",
+      network: "eip155:84532", // Base Sepolia (CAIP-2; the v1 name base-sepolia also works)
       asset: "USDC",
       payTo: "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
       facilitator: "https://x402.org/facilitator",
     },
     {
       rail: "solana",
-      network: "solana",
+      network: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", // Solana Devnet
       asset: "USDC",
       payTo: "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      facilitator: "https://facilitator.payai.network",
+      facilitator: "https://x402.org/facilitator",
     },
   ],
 };
@@ -58,18 +60,17 @@ async function main(): Promise<void> {
   console.log(`\n① The public index is free — ${index.count} listing(s):`);
   for (const { listing } of index.listings) {
     console.log(
-      `   ${listing.name.padEnd(24)} ${listing.rails.map((r: { network: string }) => r.network).join(" + ").padEnd(24)} ${listing.origin}`,
+      `   ${listing.name.padEnd(24)} ${listing.rails.map((r: { network: string }) => r.network).join(" + ").padEnd(56)} ${listing.origin}`,
     );
   }
   console.log(`   policy: ${index.policy}`);
 
   // ---- ② the dual-rail challenge -----------------------------------------
   console.log(`\n② Unpaid search → expect a dual-rail 402\n   GET ${BASE_URL}/search?q=domain`);
-  const challenge = await (await fetch(`${BASE_URL}/search?q=domain`)).json();
-  for (const a of challenge.accepts ?? []) {
-    console.log(
-      `   accepts: ${String(a.network).padEnd(14)} ${a.maxAmountRequired} base units USDC → ${a.payTo}`,
-    );
+  const unpaid = await fetch(`${BASE_URL}/search?q=domain`);
+  const header = unpaid.headers.get("PAYMENT-REQUIRED");
+  for (const a of header ? decodePaymentRequiredHeader(header).accepts : []) {
+    console.log(`   accepts: ${a.network.padEnd(42)} ${a.amount} atomic units USDC → ${a.payTo}`);
   }
 
   if (!PRIVATE_KEY) {
@@ -80,11 +81,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  const chain = process.env.NETWORK === "base" ? base : baseSepolia;
   const account = privateKeyToAccount(PRIVATE_KEY);
-  const wallet = createWalletClient({ account, chain, transport: http() }).extend(publicActions);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pay = wrapFetchWithPayment(fetch, wallet as any);
+  // "eip155:*" covers Base and Base Sepolia: the server's 402 says which one.
+  const client = new x402Client().register("eip155:*", new ExactEvmScheme(account));
+  const pay = wrapFetchWithPayment(fetch, client);
 
   // ---- ③ register — $0.01 -------------------------------------------------
   console.log(`\n③ Registering "${LISTING.name}" from ${account.address} — $0.01`);
@@ -101,8 +101,8 @@ async function main(): Promise<void> {
   console.log(`   signature: ${record.signature}`);
   console.log(`   updateKey: ${record.updateKey}   ← returned once, stored only as a hash`);
 
-  const r1 = registered.headers.get("x-payment-response");
-  if (r1) console.log("   X-PAYMENT-RESPONSE:", decodeXPaymentResponse(r1));
+  const r1 = registered.headers.get("PAYMENT-RESPONSE");
+  if (r1) console.log("   PAYMENT-RESPONSE:", decodePaymentResponseHeader(r1));
 
   // Anyone can check the signature for free.
   const check = await fetch(`${BASE_URL}/check-signature`, {
@@ -143,8 +143,8 @@ async function main(): Promise<void> {
   console.log(`   HTTP ${singleRail.status}  ${rejection.error}`);
   console.log(`   ${rejection.message}`);
   console.log(
-    "\n   Note you still paid the $0.01 — the fee buys the validation, and the rejection is a " +
-      "\n   real answer. Validate your rails before registering.",
+    `   PAYMENT-RESPONSE: ${singleRail.headers.get("PAYMENT-RESPONSE") ?? "none"}` +
+      "\n   The 422 settled nothing: you pay only for a registration that went through.",
   );
 }
 
@@ -156,24 +156,19 @@ main().catch((err) => {
 /* ---------------------------------------------------------------------------
  * Paying on the SOLANA rail instead
  * ---------------------------------------------------------------------------
- *   import {
- *     prepareSolanaCheckout,
- *     encodeX402Payment,
- *   } from "@three-ws/x402-payment-modal/server";
+ * The same 402 carries a Solana entry (Solana Devnet next to Base Sepolia,
+ * Solana mainnet next to Base). Register the official SVM scheme next to (or
+ * instead of) the EVM one; the client picks whichever rail it has a signer for.
+ * The facilitator's fee payer (`extra.feePayer`) covers the SOL network fee, so
+ * the buyer spends USDC only.
  *
- *   const url       = `${BASE_URL}/search?q=weather`;
- *   const challenge = await (await fetch(url)).json();
- *   const accept    = challenge.accepts.find((a: any) => a.network.startsWith("solana"));
+ *   import { ExactSvmScheme } from "@x402/svm/exact/client";
+ *   import { createKeyPairSignerFromBytes } from "@solana/kit";
+ *   import { base58 } from "@scure/base";
  *
- *   const { tx_base64 } = await prepareSolanaCheckout({ accept, buyer: myPubkey });
- *   const signed        = await wallet.signTransaction(tx_base64);   // Phantom, Solflare, a keypair
- *   const { x_payment } = encodeX402Payment({ accept, signedTxBase64: signed, resourceUrl: url });
- *
- *   const res = await fetch(url, { headers: { "X-PAYMENT": x_payment } });
- *
- * Those helpers only build and encode the payment client-side; verification and
- * settlement happen server-side through the rail's facilitator.
- * `accept.extra.feePayer` sponsors the SOL network fee, so the buyer spends USDC only.
+ *   const signer = await createKeyPairSignerFromBytes(base58.decode(process.env.SOLANA_PRIVATE_KEY!));
+ *   const client = new x402Client().register("solana:*", new ExactSvmScheme(signer));
+ *   const pay = wrapFetchWithPayment(fetch, client);
  *
  * The browser demo at /index.html does exactly this, driven by the drop-in modal —
  * it reads both rails out of the 402 and lets a human pick Phantom or an EVM wallet.
@@ -181,7 +176,7 @@ main().catch((err) => {
  * ---------------------------------------------------------------------------
  * The raw dual-rail 402, for reference
  * ---------------------------------------------------------------------------
- *   $ curl -s 'localhost:4030/search?q=domain' | jq '.accepts[] | {network, payTo, maxAmountRequired}'
- *   { "network": "base-sepolia", "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402", "maxAmountRequired": "1000" }
- *   { "network": "solana",       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW", "maxAmountRequired": "1000" }
+ *   $ curl -s 'localhost:4030/search?q=domain' | jq '.accepts[] | {network, payTo, amount}'
+ *   { "network": "eip155:84532", "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402", "amount": "1000" }
+ *   { "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW", "amount": "1000" }
  */

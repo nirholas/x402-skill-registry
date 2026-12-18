@@ -9,20 +9,30 @@
  * Solana rail is rejected with a 422, because a directory whose entries do not
  * say whether you can pay them is not a directory, it is a list of names.
  */
+import { BASE_MAINNET, BASE_SEPOLIA, SOLANA_DEVNET, SOLANA_MAINNET, toCaip2 } from "./x402.js";
 
 export type RailId = "evm" | "solana";
 
 export interface ListingRail {
   rail: RailId;
-  /** `base`, `base-sepolia`, `solana`, `solana-devnet`. */
+  /**
+   * CAIP-2 network id (x402 v2): `eip155:8453` (Base), `eip155:84532` (Base
+   * Sepolia), `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (Solana),
+   * `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (Solana Devnet). Registration
+   * also takes the v1 names `base`, `base-sepolia`, `solana`, `solana-devnet`
+   * and stores them as CAIP-2.
+   */
   network: string;
   /** Human asset name; USDC for everything in the suite. */
   asset: string;
   /** Receive address on that chain. */
   payTo: string;
-  /** The facilitator that settles THIS rail — they are chain-specific. */
+  /** The facilitator that settles this rail, if the service names one. */
   facilitator?: string;
-  /** Solana only: the sponsor account that pays the network fee. */
+  /**
+   * Solana only, optional: the account that pays the network fee. x402 v2
+   * services take it from their facilitator and send it in each 402.
+   */
   feePayer?: string;
 }
 
@@ -75,8 +85,17 @@ export class ListingError extends Error {
   }
 }
 
-const EVM_NETWORKS = new Set(["base", "base-sepolia"]);
-const SOLANA_NETWORKS = new Set(["solana", "solana-devnet"]);
+const EVM_NETWORKS = new Set<string>([BASE_MAINNET, BASE_SEPOLIA]);
+const SOLANA_NETWORKS = new Set<string>([SOLANA_MAINNET, SOLANA_DEVNET]);
+
+/** A v1 network name or CAIP-2 id → CAIP-2, or null when it is neither. */
+export function normaliseNetwork(network: string): string | null {
+  try {
+    return toCaip2(network);
+  } catch {
+    return null;
+  }
+}
 const PRICE = /^(free|\$\d+(?:\.\d+)?)$/;
 const ROUTE = /^[A-Z]+\s+\/\S*$/;
 const HTTP_URL = /^https?:\/\/\S+$/i;
@@ -116,13 +135,16 @@ export function normaliseRails(input: unknown): ListingRail[] {
       throw new ListingError("INVALID_LISTING", `rails[${i}] must be an object`, 422);
     }
     const r = raw as Record<string, unknown>;
-    const network = str(r.network, `rails[${i}].network`, 40);
+    const given = str(r.network, `rails[${i}].network`, 60);
+    const network = normaliseNetwork(given) ?? given;
     const isEvm = EVM_NETWORKS.has(network);
     const isSolana = SOLANA_NETWORKS.has(network);
     if (!isEvm && !isSolana) {
       throw new ListingError(
         "UNSUPPORTED_NETWORK",
-        `rails[${i}].network "${network}" is not one of base, base-sepolia, solana, solana-devnet`,
+        `rails[${i}].network "${given}" is not Base, Base Sepolia, Solana or Solana Devnet ` +
+          `(CAIP-2 ${BASE_MAINNET}, ${BASE_SEPOLIA}, ${SOLANA_MAINNET}, ${SOLANA_DEVNET}, ` +
+          "or the v1 names base, base-sepolia, solana, solana-devnet)",
         422,
       );
     }
@@ -150,9 +172,9 @@ export function normaliseRails(input: unknown): ListingRail[] {
   if (!hasEvm || !hasSolana) {
     throw new ListingError(
       "NOT_DUAL_RAIL",
-      `Listings must carry both rails. Missing: ${!hasEvm ? "an EVM rail (base or base-sepolia)" : ""}` +
+      `Listings must carry both rails. Missing: ${!hasEvm ? "an EVM rail (Base or Base Sepolia)" : ""}` +
         `${!hasEvm && !hasSolana ? " and " : ""}` +
-        `${!hasSolana ? "a Solana rail (solana or solana-devnet)" : ""}. ` +
+        `${!hasSolana ? "a Solana rail (Solana or Solana Devnet)" : ""}. ` +
         "An agent's wallet lives on exactly one chain — a single-rail listing is unusable to " +
         "everyone on the other one, and this registry will not publish a price that half its " +
         "readers cannot pay.",
@@ -291,7 +313,7 @@ export interface SearchOptions {
   q?: string;
   /** Only listings that accept this rail. */
   rail?: RailId;
-  /** Only listings that accept this exact network. */
+  /** Only listings that accept this network (CAIP-2 id or v1 name). */
   network?: string;
   /** Only listings with a route at or below this USD price. */
   maxPrice?: number;
@@ -321,7 +343,11 @@ export function searchListings(all: StoredListing[], opts: SearchOptions): Searc
   for (const { listing } of all) {
     if (new Date(listing.expiresAt).getTime() < now) continue;
     if (opts.rail && !listing.rails.some((r) => r.rail === opts.rail)) continue;
-    if (opts.network && !listing.rails.some((r) => r.network === opts.network)) continue;
+    if (opts.network) {
+      // Listings stored before the x402 v2 move carry v1 names: compare as CAIP-2.
+      const want = normaliseNetwork(opts.network) ?? opts.network;
+      if (!listing.rails.some((r) => (normaliseNetwork(r.network) ?? r.network) === want)) continue;
+    }
     if (opts.category && !listing.categories.includes(opts.category.toLowerCase())) continue;
     if (opts.maxPrice !== undefined) {
       const cheapest = minPrice(listing);
