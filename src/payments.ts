@@ -196,17 +196,20 @@ function discoveryExtension(schema: RouteSchema | undefined): Record<string, unk
 /**
  * The payment on this request. `@three-ws/x402-payment-modal` 1.2.x, which
  * drives the browser demo at `/index.html`, sends an x402 **v2** PaymentPayload
- * under the old header name `X-PAYMENT`; accept that one case so the demo keeps
- * working. A v1 payload in `X-PAYMENT` still gets the upgrade error.
+ * under the old header name `X-PAYMENT` (and reads the receipt from
+ * `X-PAYMENT-RESPONSE`); accept that one case so the demo keeps working. A v1
+ * payload in `X-PAYMENT` still gets the upgrade error.
  */
-function readPaymentCompat(req: Request): x402.ReadPaymentResult {
+function readPaymentCompat(req: Request): x402.ReadPaymentResult & { legacyHeader?: boolean } {
   const result = x402.readPayment(req);
   if (result.status !== "invalid" || req.header("payment-signature")) return result;
   const legacy = req.header("x-payment");
   if (!legacy) return result;
   try {
     const payload = decodePaymentSignatureHeader(legacy);
-    if (payload?.x402Version === 2 && payload.accepted && payload.payload) return { status: "ok", payload };
+    if (payload?.x402Version === 2 && payload.accepted && payload.payload) {
+      return { status: "ok", payload, legacyHeader: true };
+    }
   } catch {
     // not base64 JSON: fall through to the upgrade error
   }
@@ -235,7 +238,11 @@ export function paywall(routePrices: RoutePrices, opts: PaywallOptions): Request
     if (!key) return next(); // free route
     const price = routePrices[key];
     // Let browser clients read the challenge and the receipt.
-    res.setHeader("Access-Control-Expose-Headers", x402.X402_CORS.exposeHeaders.join(", "));
+    // (X-PAYMENT-RESPONSE: the receipt name the browser modal reads.)
+    res.setHeader(
+      "Access-Control-Expose-Headers",
+      [...x402.X402_CORS.exposeHeaders, "X-PAYMENT-RESPONSE"].join(", "),
+    );
 
     const resource = resourceUrl(req, opts.baseUrl ?? process.env.PUBLIC_BASE_URL);
 
@@ -274,6 +281,7 @@ export function paywall(routePrices: RoutePrices, opts: PaywallOptions): Request
     if (payment.status === "none") return challenge("PAYMENT-SIGNATURE header is required");
     if (payment.status === "invalid") return challenge(payment.error);
     const payload = payment.payload;
+    const legacyHeader = payment.legacyHeader === true;
 
     // ---- Pick the requirement matching the rail the client chose ----
     const requirement = x402.matchRequirement(accepts, payload);
@@ -316,6 +324,9 @@ export function paywall(routePrices: RoutePrices, opts: PaywallOptions): Request
       onSettled: (s) => {
         receipt.transaction = s.transaction || null;
         receipt.payer = s.payer ?? receipt.payer;
+        // The browser modal reads its receipt from the old header name.
+        const settled = res.getHeader("PAYMENT-RESPONSE");
+        if (legacyHeader && settled) res.setHeader("X-PAYMENT-RESPONSE", settled);
       },
       onNotSettled: async (reason) => {
         const undo = res.locals.x402Rollback as ((reason: string) => void | Promise<void>) | undefined;

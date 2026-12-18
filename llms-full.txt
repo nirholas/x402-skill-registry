@@ -73,7 +73,7 @@ curl -s localhost:4030/skills.json | jq '.listings[].listing.rails[] | {rail, ne
 | default `payTo` | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
 | default facilitator | `https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet | the same one |
 
-The service speaks x402 v2: the challenge goes out in the `PAYMENT-REQUIRED` header (and as the body) with CAIP-2 network ids and the route's input and output schemas in `extensions.bazaar`; the buyer pays in `PAYMENT-SIGNATURE`; the facilitator's settlement comes back in `PAYMENT-RESPONSE`. A v1 `X-PAYMENT` payload gets a 402 asking for an upgrade. (The browser demo's modal, `@three-ws/x402-payment-modal` 1.2.x, sends a v2 payload under the `X-PAYMENT` name; the server accepts that one case.)
+The service speaks x402 v2: the challenge goes out in the `PAYMENT-REQUIRED` header (and as the body) with CAIP-2 network ids and the route's input and output schemas in `extensions.bazaar`; the buyer pays in `PAYMENT-SIGNATURE`; the facilitator's settlement comes back in `PAYMENT-RESPONSE`. A v1 `X-PAYMENT` payload gets a 402 asking for an upgrade. (The browser demo's modal, `@three-ws/x402-payment-modal` 1.2.x, sends a v2 payload under the `X-PAYMENT` name and reads the receipt from `X-PAYMENT-RESPONSE`; the server accepts that one case and copies the receipt to that header.)
 
 Read these defaults before you point real money at the server:
 
